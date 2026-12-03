@@ -37,9 +37,11 @@ import (
 )
 
 const (
-	ConfigHTTPAddr     = "http.addr"
-	ConfigApiEnabled   = "api.enabled"
-	ConfigPprofEnabled = "pprof.enabled"
+	ConfigHTTPAddr        = "http.addr"
+	ConfigApiEnabled      = "api.enabled"
+	ConfigPprofEnabled    = "pprof.enabled"
+	ConfigStartupTimeout  = "startup.timeout"
+	ConfigShutdownTimeout = "shutdown.timeout"
 
 	ConfigTunnelBindHost        = "tunnel.bind_host"
 	ConfigTunnelRefreshInterval = "tunnel.refresh_interval"
@@ -107,6 +109,8 @@ func initDefaults(config *viper.Viper) {
 	config.SetDefault(ConfigKeystoreType, "in-memory")
 	config.SetDefault(ConfigLogLevel, "info")
 	config.SetDefault(ConfigLogFormat, "text")
+	config.SetDefault(ConfigStartupTimeout, 15*time.Second)
+	config.SetDefault(ConfigShutdownTimeout, 15*time.Second)
 }
 
 // startApplication boots the application dependency injection framework and executes the bootFuncs
@@ -141,7 +145,11 @@ func startApplication(bootFuncs ...interface{}) error {
 		fx.NopLogger,
 	)
 
-	startCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	cfg, _ := newConfig()
+	startupTimeout := cfg.GetDuration(ConfigStartupTimeout)
+	shutdownTimeout := cfg.GetDuration(ConfigShutdownTimeout)
+
+	startCtx, cancel := context.WithTimeout(context.Background(), startupTimeout)
 	defer cancel()
 
 	go func() {
@@ -160,7 +168,7 @@ func startApplication(bootFuncs ...interface{}) error {
 
 	<-app.Done()
 
-	stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
 	if err := app.Stop(stopCtx); err != nil {
